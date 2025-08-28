@@ -1,325 +1,334 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 
-/**
- * Main application component with added API posting functionality.
- * It provides UI for entering API headers and sending the encrypted payload.
- */
+// Main application component
 export default function App() {
-  // Use a ref to store the CryptoJS library instance after it's loaded.
-  const cryptoJsRef = React.useRef(null);
+  const cryptoJsRef = useRef(null);
   const [isCryptoJSLoaded, setIsCryptoJSLoaded] = useState(false);
 
-  // State variables for the application data and UI.
-  const [sek, setSek] = useState('L2NyeXB0by9jaGF0LXJlcXVlc3Q='); // Sample SEK (Base64-encoded)
-  const [base64EncodedJson, setBase64EncodedJson] = useState('');
-  const [encryptedPayload, setEncryptedPayload] = useState('');
+  // State for encryption and API interaction
+  const [sek, setSek] = useState('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+  const [base64Json, setBase64Json] = useState('');
+  const [encryptedData, setEncryptedData] = useState('');
+  const [combinedPayload, setCombinedPayload] = useState('');
   const [apiResponse, setApiResponse] = useState(null);
   const [error, setError] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Dynamic Invoice JSON attributes with initial values.
-  const [irn, setIrn] = useState('f6b3b0d131dc9efbea22f07975dd6b72bbd4fdbda866fcc97fc9ac87d26d8ebe');
-  const [distance, setDistance] = useState(100);
-  const [transMode, setTransMode] = useState('1');
+  // E-Way Bill payload fields with default values for easy testing
+  const [irn, setIrn] = useState('ba379ace397f3a23b06ddf75c3fd72b12d7790eceea0ff553dee886984296bc7');
   const [transId, setTransId] = useState('12AWGPV7107B1Z1');
-  const [transName, setTransName] = useState('trans name');
-  const [transDocDt, setTransDocDt] = useState('01/08/2020');
-  const [transDocNo, setTransDocNo] = useState('TRAN/DOC/11');
-  const [vehNo, setVehNo] = useState('KA12ER1234');
+  const [transMode, setTransMode] = useState('1');
+  const [transDocNo, setTransDocNo] = useState('DOC01');
+  const [transDocDt, setTransDocDt] = useState('21/08/2025');
+  const [vehNo, setVehNo] = useState('ka123456666');
+  const [distance, setDistance] = useState('100');
   const [vehType, setVehType] = useState('R');
+  const [transName, setTransName] = useState('XYZ EXPORTS');
 
-  // Dynamic Export Shipping Details (ExpShipDtls)
-  const [expAddr1, setExpAddr1] = useState('7th block, kuvempu layout');
-  const [expAddr2, setExpAddr2] = useState('kuvempu layout');
-  const [expLoc, setExpLoc] = useState('Banagalore');
-  const [expPin, setExpPin] = useState(562160);
-  const [expStcd, setExpStcd] = useState('29');
-
-  // Dynamic Dispatch Details (DispDtls)
   const [dispNm, setDispNm] = useState('ABC company pvt ltd');
   const [dispAddr1, setDispAddr1] = useState('7th block, kuvempu layout');
   const [dispAddr2, setDispAddr2] = useState('kuvempu layout');
-  const [dispLoc, setDispLoc] = useState('Banagalore');
-  const [dispPin, setDispPin] = useState(562160);
-  const [dispStcd, setDispStcd] = useState('29');
-  
-  // State variables for API headers.
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
-  const [gstin, setGstin] = useState('');
-  const [userName, setUserName] = useState('');
-  const [authToken, setAuthToken] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [dispLoc, setDispLoc] = useState('Bangalore');
+  const [dispPin, setDispPin] = useState('500004');
+  const [dispStcd, setDispStcd] = useState('36');
 
-  // State variables for handling API response decryption.
+  const [expShipAddr1, setExpShipAddr1] = useState('7th block, kuvempu layout');
+  const [expShipAddr2, setExpShipAddr2] = useState('kuvempu layout');
+  const [expShipLoc, setExpShipLoc] = useState('Bangalore');
+  const [expShipPin, setExpShipPin] = useState('562160');
+  const [expShipStcd, setExpShipStcd] = useState('29');
+
+  // API authentication fields
+  const [clientId, setClientId] = useState('Your_Client_Id');
+  const [clientSecret, setClientSecret] = useState('Your_Client_Secret');
+  const [gstin, setGstin] = useState('Your_Gstin');
+  const [userName, setUserName] = useState('Your_Username');
+  const [authToken, setAuthToken] = useState('Your_Auth_Token');
+
+  // Response handling
   const [apiResponsePayload, setApiResponsePayload] = useState('');
   const [decryptedApiResponse, setDecryptedApiResponse] = useState('');
 
-  // Memoized JSON payload that updates whenever the Invoice attributes change.
-  const invoiceJson = useMemo(() => {
-    return JSON.stringify(
-      {
-        "Irn": irn,
-        "Distance": Number(distance),
-        "TransMode": transMode,
-        "TransId": transId,
-        "TransName": transName,
-        "TransDocDt": transDocDt,
-        "TransDocNo": transDocNo,
-        "VehNo": vehNo,
-        "VehType": vehType,
-        "ExpShipDtls": {
-          "Addr1": expAddr1,
-          "Addr2": expAddr2,
-          "Loc": expLoc,
-          "Pin": Number(expPin),
-          "Stcd": expStcd
+  // Memoized E-Way Bill JSON payload to avoid re-creation on every render
+  const invoiceJson = useMemo(
+    () =>
+      JSON.stringify(
+        {
+          Irn: irn,
+          Distance: Number(distance),
+          TransMode: transMode,
+          TransId: transId,
+          TransName: transName,
+          TransDocDt: transDocDt,
+          TransDocNo: transDocNo,
+          VehNo: vehNo,
+          VehType: vehType,
+          ExpShipDtls: {
+            Addr1: expShipAddr1,
+            Addr2: expShipAddr2,
+            Loc: expShipLoc,
+            Pin: Number(expShipPin),
+            Stcd: expShipStcd,
+          },
+          DispDtls: {
+            Nm: dispNm,
+            Addr1: dispAddr1,
+            Addr2: dispAddr2,
+            Loc: dispLoc,
+            Pin: Number(dispPin),
+            Stcd: dispStcd,
+          },
         },
-        "DispDtls": {
-          "Nm": dispNm,
-          "Addr1": dispAddr1,
-          "Addr2": dispAddr2,
-          "Loc": dispLoc,
-          "Pin": Number(dispPin),
-          "Stcd": dispStcd
-        }
-      },
-      null,
-      2
-    );
-  }, [irn, distance, transMode, transId, transName, transDocDt, transDocNo, vehNo, vehType, expAddr1, expAddr2, expLoc, expPin, expStcd, dispNm, dispAddr1, dispAddr2, dispLoc, dispPin, dispStcd]);
+        null,
+        2
+      ),
+    [
+      irn, distance, transMode, transId, transName, transDocDt, transDocNo, vehNo, vehType,
+      expShipAddr1, expShipAddr2, expShipLoc, expShipPin, expShipStcd,
+      dispNm, dispAddr1, dispAddr2, dispLoc, dispPin, dispStcd,
+    ]
+  );
 
-
-  // API Endpoint URL
+  // API URL - using a sandbox URL as an example
   const API_URL = 'https://api.sandbox.core.irisirp.com/eiewb/v1.03/ewaybill';
 
-  /**
-   * Dynamically loads the CryptoJS library from a CDN.
-   * This is a standard practice when working in environments without direct module imports.
-   */
+  // Effect to dynamically load the CryptoJS library from a CDN
   useEffect(() => {
     const script = document.createElement('script');
     script.src = 'https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js';
     script.onload = () => {
-      console.log("CryptoJS loaded successfully.");
+      // Once loaded, set the ref and state to indicate readiness
       cryptoJsRef.current = window.CryptoJS;
       setIsCryptoJSLoaded(true);
     };
-    script.onerror = () => {
-      console.error("Failed to load CryptoJS.");
-      setError("Failed to load the encryption library. Please check your network connection.");
-    };
+    script.onerror = () => setError('Failed to load encryption library.');
     document.head.appendChild(script);
-
-    // Cleanup function to remove the script on unmount.
-    return () => {
-      document.head.removeChild(script);
-    };
+    return () => document.head.removeChild(script);
   }, []);
 
-  /**
-   * Converts the invoice JSON into a Base64 string and updates the state.
-   */
-  const handleBase64Conversion = useCallback(() => {
-    if (!isCryptoJSLoaded || !cryptoJsRef.current) {
-      setError("Encryption library not loaded yet.");
-      return;
+  // Memoized function to validate form inputs
+  const validateInputs = useCallback(() => {
+    const isValidDate = /^\d{2}\/\d{2}\/\d{4}$/.test(transDocDt);
+    const isValidDistance = Number(distance) >= 0;
+    
+    let valid = true;
+    if (!isValidDate) {
+      setError('Invalid date format for Trans Doc Date (DD/MM/YYYY).');
+      valid = false;
     }
+    if (!isValidDistance) {
+      setError('Distance must be a positive number or zero.');
+      valid = false;
+    }
+    
+    // Clear error if all validations pass
+    if (valid) setError(null);
+    return valid;
+  }, [transDocDt, distance]);
+
+  // Use a memoized value for form validity
+  const isFormValid = useMemo(() => validateInputs(), [validateInputs]);
+
+  // Handle Base64 conversion
+  const handleBase64Conversion = useCallback(() => {
+    if (!isFormValid) return;
     try {
-      // Validate that the JSON is well-formed before attempting conversion
-      JSON.parse(invoiceJson);
-      const crypto = cryptoJsRef.current;
-      const base64String = crypto.enc.Utf8.parse(invoiceJson).toString(crypto.enc.Base64);
-      setBase64EncodedJson(base64String);
+      // Correctly encode the URI component before converting to Base64
+      const base64 = btoa(encodeURIComponent(invoiceJson).replace(/%([0-9A-F]{2})/g, (match, p1) =>
+        String.fromCharCode(`0x${p1}`)
+      ));
+      if (!base64 || !/^[A-Za-z0-9+/=]+$/.test(base64)) {
+        throw new Error('Invalid Base64.');
+      }
+      setBase64Json(base64);
       setError(null);
     } catch (err) {
-      setError(`Base64 conversion failed. Please check if your JSON is valid. Error: ${err.message}.`);
-      console.error("Base64 Conversion Error:", err);
+      setError(`Base64 conversion failed: ${err.message}`);
     }
-  }, [invoiceJson, isCryptoJSLoaded]);
+  }, [invoiceJson, isFormValid]);
 
-
-  /**
-   * Encrypts the already-converted Base64 string using the provided SEK.
-   */
+  // Handle encryption of the payload using ECB mode
   const encryptPayload = useCallback(() => {
     if (!isCryptoJSLoaded || !cryptoJsRef.current) {
-      setError("Encryption library not loaded yet.");
+      setError('Encryption library not loaded.');
       return;
     }
-    if (!base64EncodedJson || !sek) {
-      setError('Base64-encoded JSON and SEK are required for encryption. Please convert to Base64 first.');
+    if (!base64Json || !sek) {
+      setError('Base64 JSON and SEK are required.');
       return;
     }
+    if (sek.length !== 44 || !/^[A-Za-z0-9+/=]+$/.test(sek)) {
+      setError('SEK must be a 44-character Base64 string.');
+      return;
+    }
+    if (!isFormValid) return;
 
     try {
       const crypto = cryptoJsRef.current;
-      
-      // Step 1: Parse the key from Base64.
       const aesKey = crypto.enc.Base64.parse(sek);
+      const base64WordArray = crypto.enc.Base64.parse(base64Json);
       
-      // Step 2: Convert the Base64 string data into a WordArray for encryption.
-      // This is the step you requested to implement.
-      const dataWordArray = crypto.enc.Utf8.parse(base64EncodedJson);
+      if (!base64WordArray) {
+        throw new Error('Failed to parse Base64 JSON.');
+      }
 
-      // Step 3: Encrypt the WordArray with AES.
-      const encrypted = crypto.AES.encrypt(dataWordArray, aesKey, {
+      // Encrypt using ECB mode without an IV
+      const encrypted = crypto.AES.encrypt(base64WordArray, aesKey, {
         mode: crypto.mode.ECB,
-        padding: crypto.pad.Pkcs7
+        padding: crypto.pad.Pkcs7,
       });
+
+      const encryptedBase64 = encrypted.ciphertext.toString(crypto.enc.Base64);
       
-      // Step 4: Convert the encrypted data to a final Base64 string payload.
-      const encryptedBase64 = encrypted.toString();
-      setEncryptedPayload(encryptedBase64);
+      if (!encryptedBase64 || !/^[A-Za-z0-9+/=]+$/.test(encryptedBase64)) {
+        throw new Error('Invalid encrypted output.');
+      }
+
+      setEncryptedData(encryptedBase64);
+      // In ECB mode, the final payload is just the ciphertext
+      setCombinedPayload(encryptedBase64); 
       setError(null);
-
     } catch (err) {
-      setError(`Encryption failed: ${err.message}.`);
-      console.error("Encryption Error:", err);
+      setError(`Encryption failed: ${err.message}`);
     }
-  }, [base64EncodedJson, sek, isCryptoJSLoaded]);
+  }, [base64Json, sek, isCryptoJSLoaded, isFormValid]);
 
-
-  /**
-   * Decrypts the encrypted payload from the API response and displays it.
-   */
+  // Handle API response decryption using ECB mode
   const handleDecryptApiResponse = useCallback(() => {
     if (!isCryptoJSLoaded || !cryptoJsRef.current) {
-      setError("Encryption library not loaded yet.");
+      setError('Encryption library not loaded.');
       return;
     }
     if (!apiResponsePayload || !sek) {
-      setError('API response payload and SEK are required for decryption.');
+      setError('API payload and SEK are required.');
       return;
     }
+    if (sek.length !== 44 || !/^[A-Za-z0-9+/=]+$/.test(sek)) {
+      setError('SEK must be a 44-character Base64 string.');
+      return;
+    }
+    if (!isFormValid) return;
 
     try {
       const crypto = cryptoJsRef.current;
-      
-      // Step 1: Parse the key from Base64.
       const aesKey = crypto.enc.Base64.parse(sek);
       
-      // Step 2: Parse the API response payload from Base64 into a WordArray.
-      // This step makes decryption consistent with encryption.
-      const dataWordArray = crypto.enc.Base64.parse(apiResponsePayload);
+      // The API response payload is the ciphertext
+      const payloadWordArray = crypto.enc.Base64.parse(apiResponsePayload);
 
-      // Step 3: Decrypt the API payload.
-      const decrypted = crypto.AES.decrypt(dataWordArray, aesKey, {
-        mode: crypto.mode.ECB,
-        padding: crypto.pad.Pkcs7
-      });
+      // Decrypt using ECB mode without an IV
+      const decrypted = crypto.AES.decrypt(
+        { ciphertext: payloadWordArray },
+        aesKey,
+        {
+          mode: crypto.mode.ECB,
+          padding: crypto.pad.Pkcs7,
+        }
+      );
       
-      // Step 4: Convert the decrypted data to a UTF-8 string.
-      const originalJson = decrypted.toString(crypto.enc.Utf8);
+      const decryptedText = decrypted.toString(crypto.enc.Utf8);
       
-      // Attempt to pretty-print the JSON if it's valid.
       try {
-        setDecryptedApiResponse(JSON.stringify(JSON.parse(originalJson), null, 2));
+        // Attempt to parse the decrypted text as Base64 encoded JSON
+        const decodedAndParsed = JSON.parse(atob(decryptedText));
+        setDecryptedApiResponse(JSON.stringify(decodedAndParsed, null, 2));
       } catch (e) {
-        setDecryptedApiResponse(originalJson); // Fallback if it's not valid JSON.
+        // Fallback to displaying the raw decrypted text if it's not valid JSON
+        setDecryptedApiResponse(decryptedText);
       }
-      
       setError(null);
-
     } catch (err) {
-      setError(`API response decryption failed: ${err.message}.`);
-      console.error("API Response Decryption Error:", err);
+      setError(`Decryption failed: ${err.message}`);
     }
-  }, [apiResponsePayload, sek, isCryptoJSLoaded]);
+  }, [apiResponsePayload, sek, isCryptoJSLoaded, isFormValid]);
 
-  /**
-   * Handles posting the encrypted payload to the API endpoint.
-   */
+  // Function to post the encrypted data to the API
   const handlePostToApi = useCallback(async () => {
-    if (!encryptedPayload) {
-      setError("No encrypted payload to send. Please encrypt first.");
+    // We send the combined payload, which is just the encrypted data in ECB mode
+    if (!combinedPayload) {
+      setError('No encrypted data to send. Please encrypt the payload first.');
       return;
     }
     if (!clientId || !clientSecret || !gstin || !userName || !authToken) {
-      setError("Please fill in all API header fields.");
+      setError('All API headers are required.');
       return;
     }
+    if (!isFormValid) return;
 
     setIsLoading(true);
     setApiResponse(null);
-    setApiResponsePayload(''); // Clear previous response payload
+    setApiResponsePayload('');
 
     try {
-      console.log("Attempting to post to API...");
-      console.log("Request Headers:", {
-        'Content-Type': 'application/json',
-        'client_id': clientId,
-        'client_secret': clientSecret,
-        'Gstin': gstin,
-        'user_name': userName,
-        'AuthToken': authToken,
-      });
-      console.log("Request Body:", { data: encryptedPayload });
-
       const response = await fetch(API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'client_id': clientId,
-          'client_secret': clientSecret,
-          'Gstin': gstin,
-          'user_name': userName,
-          'AuthToken': authToken,
+          client_id: clientId,
+          client_secret: clientSecret,
+          Gstin: gstin,
+          user_name: userName,
+          AuthToken: authToken,
         },
-        // The API expects a JSON body with the encrypted payload inside a 'data' key.
-        body: JSON.stringify({ data: encryptedPayload }),
+        // Send the ECB-encrypted payload in the 'Data' field
+        body: JSON.stringify({ Data: combinedPayload }),
       });
 
       const result = await response.json();
-      setApiResponse(result);
-
       if (!response.ok) {
-        throw new Error(result.message || `API request failed with status: ${response.status}`);
+        throw new Error(result?.message || result?.ErrorDetails?.[0]?.ErrorMessage || `API failed with status: ${response.status}`);
       }
-
-      // If the API returns a 'data' field, set it for decryption.
-      if (result.data) {
-        setApiResponsePayload(result.data);
-      }
+      
+      if (result?.Irn) setIrn(result.Irn);
+      if (result?.Data) setApiResponsePayload(result.Data);
+      setApiResponse(result);
       setError(null);
     } catch (err) {
-      // More specific error handling to differentiate network errors
-      if (err instanceof TypeError && err.message === 'Failed to fetch') {
-        setError('Network Error: Failed to connect to the API. This could be due to a poor internet connection, the API server being down, or a CORS policy issue.');
-        console.error("API Error: Network/CORS issue.", err);
-      } else {
-        setError(`API request failed: ${err.message}.`);
-        console.error("API Error:", err);
-      }
+      setError(`API request failed: ${err.message}`);
     } finally {
       setIsLoading(false);
     }
-  }, [encryptedPayload, clientId, clientSecret, gstin, userName, authToken]);
+  }, [combinedPayload, clientId, clientSecret, gstin, userName, authToken, isFormValid]);
 
-  // Memoized CSS classes for performance.
-  const appContainerClasses = useMemo(() => "min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4", []);
-  const mainCardClasses = useMemo(() => "w-full max-w-4xl bg-slate-800 rounded-3xl shadow-[0_20px_50px_-15px_rgba(0,0,0,0.5)] p-10 space-y-8 text-white border border-slate-700", []);
-  const titleClasses = useMemo(() => "text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-cyan-500", []);
-  const labelClasses = useMemo(() => "text-slate-300 font-medium text-sm", []);
-  const inputClasses = useMemo(() => "mt-1 block w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all", []);
-  const buttonClasses = useMemo(() => "w-full px-6 py-4 rounded-xl font-bold shadow-lg transform hover:-translate-y-1 transition-all duration-300 ease-in-out", []);
-  const resultBoxClasses = useMemo(() => "bg-slate-700/50 backdrop-blur-sm p-6 rounded-xl border border-slate-600 shadow-inner", []);
-  const resultTitleClasses = useMemo(() => "text-lg font-bold text-slate-200 mb-2", []);
-  const resultPreClasses = useMemo(() => "overflow-auto max-h-96 text-sm", []);
-  const resultCodeClasses = useMemo(() => "block p-4 bg-slate-800 rounded-lg font-mono break-all", []);
-  const errorBoxClasses = useMemo(() => "bg-red-900/40 p-6 rounded-xl border border-red-700 text-red-300 font-medium", []);
+  // Tailwind CSS classes for a modern, dark UI
+  const appContainerClasses = 'min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4';
+  const mainCardClasses = 'w-full max-w-5xl bg-slate-800 rounded-3xl shadow-lg p-6 md:p-10 space-y-8 text-white border border-slate-700';
+  const titleClasses = 'text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-cyan-500';
+  const labelClasses = 'text-slate-300 font-medium text-sm';
+  const inputClasses = 'mt-1 block w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500';
+  const buttonClasses = 'w-full px-6 py-4 rounded-xl font-bold shadow-lg hover:-translate-y-1 transition-all duration-300';
+  const resultBoxClasses = 'bg-slate-700/50 backdrop-blur-sm p-6 rounded-xl border border-slate-600 shadow-inner';
+  const resultTitleClasses = 'text-lg font-bold text-slate-200 mb-2';
+  const resultPreClasses = 'overflow-auto max-h-96 text-sm';
+  const resultCodeClasses = 'block p-4 bg-slate-800 rounded-lg font-mono break-all';
+  const errorBoxClasses = 'bg-red-900/40 p-6 rounded-xl border border-red-700 text-red-300 font-medium';
+
+  // Helper function for rendering input fields
+  const renderInputField = (label, value, setter, type = 'text', placeholder = '') => (
+    <label className="block">
+      <span className={labelClasses}>{label}</span>
+      <input
+        type={type}
+        value={value}
+        onChange={(e) => setter(e.target.value)}
+        className={inputClasses}
+        placeholder={placeholder}
+        min={type === 'number' ? '0' : undefined}
+      />
+    </label>
+  );
 
   return (
     <div className={appContainerClasses}>
       <div className={mainCardClasses}>
         <div className="text-center">
-          <h2 className={titleClasses}>Crypto with API Post</h2>
-          <p className="mt-2 text-slate-400">Perform cryptographic operations and post the result to an API.</p>
+          <h2 className={titleClasses}>E-Way Bill Generator</h2>
+          <p className="mt-2 text-slate-400">Correctly handle encryption and decryption for API calls.</p>
         </div>
-        
-        {/* Input section */}
+
         <div className="space-y-6">
           <label className="block">
-            <span className={labelClasses}>Shared Encryption Key (SEK) in Base64</span>
+            <span className={labelClasses}>Shared Encryption Key (SEK)</span>
             <input
               type="text"
               value={sek}
@@ -327,225 +336,168 @@ export default function App() {
               className={inputClasses}
             />
           </label>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-4">
-            <label className="block">
-              <span className={labelClasses}>IRN</span>
-              <input type="text" value={irn} onChange={(e) => setIrn(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Distance</span>
-              <input type="number" value={distance} onChange={(e) => setDistance(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Trans Mode</span>
-              <input type="text" value={transMode} onChange={(e) => setTransMode(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Trans ID</span>
-              <input type="text" value={transId} onChange={(e) => setTransId(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Trans Name</span>
-              <input type="text" value={transName} onChange={(e) => setTransName(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Trans Doc Date</span>
-              <input type="text" value={transDocDt} onChange={(e) => setTransDocDt(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Trans Doc No.</span>
-              <input type="text" value={transDocNo} onChange={(e) => setTransDocNo(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Vehicle No.</span>
-              <input type="text" value={vehNo} onChange={(e) => setVehNo(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Vehicle Type</span>
-              <input type="text" value={vehType} onChange={(e) => setVehType(e.target.value)} className={inputClasses} />
-            </label>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {renderInputField('IRN', irn, setIrn)}
+            {renderInputField('Distance', distance, setDistance, 'number')}
+            {renderInputField('Trans Mode', transMode, setTransMode)}
+            {renderInputField('Trans ID', transId, setTransId)}
+            {renderInputField('Trans Name', transName, setTransName)}
+            {renderInputField('Trans Doc Date (DD/MM/YYYY)', transDocDt, setTransDocDt)}
+            {renderInputField('Trans Doc No.', transDocNo, setTransDocNo)}
+            {renderInputField('Vehicle No.', vehNo, setVehNo)}
+            {renderInputField('Vehicle Type', vehType, setVehType)}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="bg-slate-700/50 p-6 rounded-xl border border-slate-600">
               <h4 className="text-lg font-semibold mb-4 text-emerald-300">Export Shipping Details</h4>
               <div className="space-y-4">
-                <label className="block">
-                  <span className={labelClasses}>Address 1</span>
-                  <input type="text" value={expAddr1} onChange={(e) => setExpAddr1(e.target.value)} className={inputClasses} />
-                </label>
-                <label className="block">
-                  <span className={labelClasses}>Address 2</span>
-                  <input type="text" value={expAddr2} onChange={(e) => setExpAddr2(e.target.value)} className={inputClasses} />
-                </label>
-                <label className="block">
-                  <span className={labelClasses}>Location</span>
-                  <input type="text" value={expLoc} onChange={(e) => setExpLoc(e.target.value)} className={inputClasses} />
-                </label>
+                {renderInputField('Address 1', expShipAddr1, setExpShipAddr1)}
+                {renderInputField('Address 2', expShipAddr2, setExpShipAddr2)}
+                {renderInputField('Location', expShipLoc, setExpShipLoc)}
                 <div className="grid grid-cols-2 gap-4">
-                  <label className="block">
-                    <span className={labelClasses}>Pin Code</span>
-                    <input type="number" value={expPin} onChange={(e) => setExpPin(e.target.value)} className={inputClasses} />
-                  </label>
-                  <label className="block">
-                    <span className={labelClasses}>State Code</span>
-                    <input type="text" value={expStcd} onChange={(e) => setExpStcd(e.target.value)} className={inputClasses} />
-                  </label>
+                  {renderInputField('Pin Code', expShipPin, setExpShipPin, 'number')}
+                  {renderInputField('State Code', expShipStcd, setExpShipStcd)}
                 </div>
               </div>
             </div>
             <div className="bg-slate-700/50 p-6 rounded-xl border border-slate-600">
               <h4 className="text-lg font-semibold mb-4 text-cyan-300">Dispatch Details</h4>
               <div className="space-y-4">
-                <label className="block">
-                  <span className={labelClasses}>Name</span>
-                  <input type="text" value={dispNm} onChange={(e) => setDispNm(e.target.value)} className={inputClasses} />
-                </label>
-                <label className="block">
-                  <span className={labelClasses}>Address 1</span>
-                  <input type="text" value={dispAddr1} onChange={(e) => setDispAddr1(e.target.value)} className={inputClasses} />
-                </label>
-                <label className="block">
-                  <span className={labelClasses}>Address 2</span>
-                  <input type="text" value={dispAddr2} onChange={(e) => setDispAddr2(e.target.value)} className={inputClasses} />
-                </label>
+                {renderInputField('Name', dispNm, setDispNm)}
+                {renderInputField('Address 1', dispAddr1, setDispAddr1)}
+                {renderInputField('Address 2', dispAddr2, setDispAddr2)}
                 <div className="grid grid-cols-2 gap-4">
-                  <label className="block">
-                    <span className={labelClasses}>Location</span>
-                    <input type="text" value={dispLoc} onChange={(e) => setDispLoc(e.target.value)} className={inputClasses} />
-                  </label>
-                  <label className="block">
-                    <span className={labelClasses}>Pin Code</span>
-                    <input type="number" value={dispPin} onChange={(e) => setDispPin(e.target.value)} className={inputClasses} />
-                  </label>
-                  <label className="block col-span-2">
-                    <span className={labelClasses}>State Code</span>
-                    <input type="text" value={dispStcd} onChange={(e) => setDispStcd(e.target.value)} className={inputClasses} />
-                  </label>
+                  {renderInputField('Location', dispLoc, setDispLoc)}
+                  {renderInputField('Pin Code', dispPin, setDispPin, 'number')}
                 </div>
+                {renderInputField('State Code', dispStcd, setDispStcd)}
               </div>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <label className="block">
-              <span className={labelClasses}>Client ID</span>
-              <input type="text" value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>Client Secret</span>
-              <input type="text" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>GSTIN</span>
-              <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value)} className={inputClasses} />
-            </label>
-            <label className="block">
-              <span className={labelClasses}>User Name</span>
-              <input type="text" value={userName} onChange={(e) => setUserName(e.target.value)} className={inputClasses} />
-            </label>
+            {renderInputField('Client ID', clientId, setClientId, 'text', 'Your Client ID')}
+            {renderInputField('Client Secret', clientSecret, setClientSecret, 'text', 'Your Client Secret')}
+            {renderInputField('GSTIN', gstin, setGstin, 'text', 'Your GSTIN')}
+            {renderInputField('User Name', userName, setUserName, 'text', 'Your Username')}
             <label className="block lg:col-span-2">
               <span className={labelClasses}>Auth Token</span>
-              <input type="text" value={authToken} onChange={(e) => setAuthToken(e.target.value)} className={inputClasses} />
+              <input
+                type="text"
+                value={authToken}
+                onChange={(e) => setAuthToken(e.target.value)}
+                className={inputClasses}
+                placeholder="Your Auth Token"
+              />
             </label>
           </div>
           <label className="block">
-            <span className={labelClasses}>Encrypted API Response Payload</span>
+            <span className={labelClasses}>API Response Payload</span>
             <textarea
               value={apiResponsePayload}
               onChange={(e) => setApiResponsePayload(e.target.value)}
-              placeholder="Paste the 'data' field from an API response here to decrypt it..."
+              placeholder="Paste the 'Data' field from the API response to decrypt..."
               className={`h-24 font-mono text-sm ${inputClasses}`}
             />
           </label>
         </div>
 
-        {/* Action buttons */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <button 
+          <button
             onClick={handleBase64Conversion}
-            className={`${buttonClasses} bg-gradient-to-r from-yellow-500 to-orange-600 text-white shadow-yellow-500/30 hover:shadow-orange-500/40`}
+            className={`${buttonClasses} bg-yellow-600 text-white hover:bg-yellow-700 ${!isFormValid ? 'opacity-50 cursor-not-allowed' : ''}`}
+            disabled={!isFormValid}
           >
             Convert to Base64
           </button>
-          <button 
+          <button
             onClick={encryptPayload}
-            className={`${buttonClasses} bg-gradient-to-r from-emerald-500 to-cyan-600 text-white shadow-emerald-500/30 hover:shadow-cyan-500/40`}
+            className={`${buttonClasses} bg-emerald-600 text-white hover:bg-emerald-700 ${(!base64Json || !sek || !isFormValid) ? 'opacity-50 cursor-not-allowed' : ''}`}
+            disabled={!base64Json || !sek || !isFormValid}
           >
             Encrypt Payload
           </button>
-          <button 
+          <button
             onClick={handlePostToApi}
-            className={`${buttonClasses} bg-gradient-to-r from-red-500 to-pink-600 text-white shadow-red-500/30 hover:shadow-pink-500/40`}
-            disabled={isLoading}
+            className={`${buttonClasses} bg-red-600 text-white hover:bg-red-700 ${(isLoading || !combinedPayload || !isFormValid) ? 'opacity-50 cursor-not-allowed' : ''}`}
+            disabled={isLoading || !combinedPayload || !isFormValid}
           >
             {isLoading ? 'Posting...' : 'Post to API'}
           </button>
-          <button 
+          <button
             onClick={handleDecryptApiResponse}
-            className={`${buttonClasses} md:col-span-2 lg:col-span-2 bg-gradient-to-r from-teal-500 to-blue-600 text-white shadow-teal-500/30 hover:shadow-blue-500/40`}
+            className={`${buttonClasses} md:col-span-2 lg:col-span-2 bg-teal-600 text-white hover:bg-teal-700 ${(!apiResponsePayload || !sek || !isFormValid) ? 'opacity-50 cursor-not-allowed' : ''}`}
+            disabled={!apiResponsePayload || !sek || !isFormValid}
           >
-            Decrypt API Response
+            Decrypt Response
           </button>
         </div>
 
-        {/* Results section */}
-        <div className={resultBoxClasses}>
-            <h3 className={resultTitleClasses}>Current Invoice JSON</h3>
+        <div className="space-y-4">
+          <div className={resultBoxClasses}>
+            <h3 className={resultTitleClasses}>Invoice JSON</h3>
             <pre className={resultPreClasses}>
-                <code className={`${resultCodeClasses} text-slate-300`}>
-                    {invoiceJson}
-                </code>
+              <code className={`${resultCodeClasses} text-slate-300`}>
+                {invoiceJson}
+              </code>
             </pre>
-        </div>
-        {base64EncodedJson && (
+          </div>
+          {base64Json && (
             <div className={resultBoxClasses}>
-                <h3 className={resultTitleClasses}>1. Encoded Base64 JSON</h3>
-                <pre className={resultPreClasses}>
+              <h3 className={resultTitleClasses}>Base64 Encoded</h3>
+              <pre className={resultPreClasses}>
                 <code className={`${resultCodeClasses} text-orange-300`}>
-                    {base64EncodedJson}
+                  {base64Json}
                 </code>
-                </pre>
+              </pre>
             </div>
-        )}
-
-        {encryptedPayload && (
-          <div className={resultBoxClasses}>
-            <h3 className={resultTitleClasses}>2. Encrypted Base64 Payload</h3>
-            <pre className={resultPreClasses}>
-              <code className={`${resultCodeClasses} text-emerald-300`}>
-                {encryptedPayload}
-              </code>
-            </pre>
-          </div>
-        )}
-
-        {apiResponse && (
-          <div className={resultBoxClasses}>
-            <h3 className={resultTitleClasses}>3. API Response</h3>
-            <pre className={resultPreClasses}>
-              <code className={`${resultCodeClasses} text-pink-300`}>
-                {JSON.stringify(apiResponse, null, 2)}
-              </code>
-            </pre>
-          </div>
-        )}
-        
-        {decryptedApiResponse && (
-          <div className={resultBoxClasses}>
-            <h3 className={resultTitleClasses}>4. Decrypted API Response</h3>
-            <pre className={resultPreClasses}>
-              <code className={`${resultCodeClasses} text-blue-300`}>
-                {decryptedApiResponse}
-              </code>
-            </pre>
-          </div>
-        )}
-        
-        {error && (
-          <div className={errorBoxClasses}>
-            <h3 className="text-lg font-bold mb-2">Error:</h3>
-            <p>{error}</p>
-          </div>
-        )}
+          )}
+          {encryptedData && (
+            <div className={resultBoxClasses}>
+              <h3 className={resultTitleClasses}>Encrypted Ciphertext</h3>
+              <pre className={resultPreClasses}>
+                <code className={`${resultCodeClasses} text-emerald-300`}>
+                  {encryptedData}
+                </code>
+              </pre>
+            </div>
+          )}
+          {combinedPayload && (
+            <div className={resultBoxClasses}>
+              <h3 className={resultTitleClasses}>Final API Payload</h3>
+              <pre className={resultPreClasses}>
+                <code className={`${resultCodeClasses} text-sky-300`}>
+                  {combinedPayload}
+                </code>
+              </pre>
+            </div>
+          )}
+          {apiResponse && (
+            <div className={resultBoxClasses}>
+              <h3 className={resultTitleClasses}>Raw API Response</h3>
+              <pre className={resultPreClasses}>
+                <code className={`${resultCodeClasses} text-pink-300`}>
+                  {JSON.stringify(apiResponse, null, 2)}
+                </code>
+              </pre>
+            </div>
+          )}
+          {decryptedApiResponse && (
+            <div className={resultBoxClasses}>
+              <h3 className={resultTitleClasses}>Decrypted API Response</h3>
+              <pre className={resultPreClasses}>
+                <code className={`${resultCodeClasses} text-blue-300`}>
+                  {decryptedApiResponse}
+                </code>
+              </pre>
+            </div>
+          )}
+          {error && (
+            <div className={errorBoxClasses}>
+              <h3 className="text-lg font-bold mb-2">Error</h3>
+              <p>{error}</p>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
